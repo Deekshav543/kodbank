@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KodBank — Create Account</title>
+  <meta name="description" content="Create your KodBank account and get started with the future of digital banking." />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏦</text></svg>" />
+</head>
+<body>
+  <!-- Animated Background -->
+  <div class="bg-animated"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+  <!-- Main Page -->
+  <main class="page">
+    <div class="card">
+      <!-- Brand -->
+      <div class="brand">
+        <div class="brand-icon">🏦</div>
+        <div class="brand-name">KodBank</div>
+        <div class="brand-tagline">Secure · Fast · Modern Banking</div>
+      </div>
+
+      <!-- Heading -->
+      <h1 class="page-heading">Create Account</h1>
+      <p class="page-subheading">Join KodBank and get ₹1,00,000 welcome bonus!</p>
+
+      <!-- Alert -->
+      <div id="register-alert" class="alert" role="alert"></div>
+
+      <!-- Register Form -->
+      <form id="register-form" novalidate>
+        <!-- Username -->
+        <div class="form-group">
+          <label class="form-label" for="username">Username</label>
+          <div class="input-wrapper">
+            <span class="input-icon">👤</span>
+            <input
+              type="text"
+              id="username"
+              name="username"
+              class="form-input"
+              placeholder="Choose a username"
+              autocomplete="username"
+              required
+            />
+          </div>
+        </div>
+
+        <!-- Email -->
+        <div class="form-group">
+          <label class="form-label" for="email">Email Address</label>
+          <div class="input-wrapper">
+            <span class="input-icon">📧</span>
+            <input
+              type="email"
+              id="email"
+              name="email"
+              class="form-input"
+              placeholder="your@email.com"
+              autocomplete="email"
+              required
+            />
+          </div>
+        </div>
+
+        <!-- Phone -->
+        <div class="form-group">
+          <label class="form-label" for="phone">Phone Number</label>
+          <div class="input-wrapper">
+            <span class="input-icon">📱</span>
+            <input
+              type="tel"
+              id="phone"
+              name="phone"
+              class="form-input"
+              placeholder="+91 9876543210"
+              autocomplete="tel"
+              required
+            />
+          </div>
+        </div>
+
+        <!-- Password -->
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <div class="input-wrapper">
+            <span class="input-icon">🔒</span>
+            <input
+              type="password"
+              id="password"
+              name="password"
+              class="form-input"
+              placeholder="Min. 6 characters"
+              autocomplete="new-password"
+              required
+            />
+          </div>
+        </div>
+
+        <!-- Submit -->
+        <button type="submit" id="register-btn" class="btn btn-primary" aria-label="Create account">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="btn-text">🚀 Create My Account</span>
+        </button>
+      </form>
+
+      <!-- Login Link -->
+      <p class="auth-link">Already have an account? <a href="/login">Sign In</a></p>
+    </div>
+  </main>
+
+  <script>
+    const form = document.getElementById('register-form');
+    const btn = document.getElementById('register-btn');
+    const alertEl = document.getElementById('register-alert');
+
+    function showAlert(message, type = 'error') {
+      alertEl.className = `alert alert-${type} show`;
+      alertEl.innerHTML = (type === 'error' ? '❌ ' : '✅ ') + message;
+    }
+
+    function hideAlert() {
+      alertEl.className = 'alert';
+    }
+
+    function setLoading(loading) {
+      if (loading) {
+        btn.classList.add('loading');
+        btn.disabled = true;
+      } else {
+        btn.classList.remove('loading');
+        btn.disabled = false;
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert();
+
+      const username = document.getElementById('username').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const password = document.getElementById('password').value;
+
+      // Client-side validation
+      if (!username || !email || !phone || !password) {
+        showAlert('All fields are required.');
+        return;
+      }
+
+      if (password.length < 6) {
+        showAlert('Password must be at least 6 characters.');
+        return;
+      }
+
+      if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+        showAlert('Username must be 3–30 characters, letters, numbers and underscores only.');
+        return;
+      }
+
+      setLoading(true);
+
+      try {
+        const response = await fetch('/api/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, email, phone, password }),
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+          showAlert(data.message, 'success');
+          form.reset();
+          setTimeout(() => {
+            window.location.href = '/login';
+          }, 1800);
+        } else {
+          showAlert(data.message);
+        }
+      } catch (err) {
+        showAlert('Network error. Please check your connection.');
+      } finally {
+        setLoading(false);
+      }
+    });
+  </script>
+</body>
+</html>

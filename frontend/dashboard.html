@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KodBank — Dashboard</title>
+    <meta name="description"
+        content="Your KodBank dashboard — manage balances, deposits, withdrawals and transaction history." />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" type="image/svg+xml"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏦</text></svg>" />
+</head>
+
+<body>
+    <!-- Animated Background -->
+    <div class="bg-animated"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+
+    <!-- Confetti Canvas -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <!-- Dashboard Layout -->
+    <div class="page dashboard-page">
+
+        <!-- Navbar -->
+        <nav class="navbar">
+            <div class="nav-brand">
+                <div class="nav-logo">🏦</div>
+                <span class="nav-title">KodBank</span>
+            </div>
+            <div class="nav-actions">
+                <div class="nav-user">
+                    <div class="nav-avatar" id="nav-avatar">?</div>
+                    <span class="nav-username" id="nav-username">Loading...</span>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="logout-btn" aria-label="Log out">
+                    🚪 Logout
+                </button>
+            </div>
+        </nav>
+
+        <!-- Main Dashboard Content -->
+        <main class="dashboard-content">
+
+            <!-- Balance Card -->
+            <section class="balance-card" id="balance-section">
+                <div class="balance-label">💳 Available Balance</div>
+                <div class="balance-amount" id="balance-display">
+                    ――――
+                </div>
+                <div class="balance-sub" id="balance-sub">Click the button below to reveal your balance</div>
+                <div class="balance-actions">
+                    <button class="btn btn-primary btn-sm" id="check-balance-btn" aria-label="Check balance">
+                        <span class="spinner" aria-hidden="true"></span>
+                        <span class="btn-text">🎉 Check Balance</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Quick Actions -->
+            <h2 class="section-title">⚡ Quick Actions</h2>
+            <div class="action-grid">
+
+                <!-- Deposit Card -->
+                <div class="action-card">
+                    <div class="action-card-title" style="color: #3ecf8e;">💰 Deposit Money</div>
+                    <p class="action-card-desc">Add funds to your account instantly</p>
+                    <div class="amount-input-row">
+                        <input type="number" id="deposit-amount" class="form-input" placeholder="Enter amount (₹)"
+                            min="1" aria-label="Deposit amount" />
+                        <button class="btn btn-success" id="deposit-btn" aria-label="Deposit">
+                            <span class="spinner" aria-hidden="true"></span>
+                            <span class="btn-text">Deposit</span>
+                        </button>
+                    </div>
+                    <div id="deposit-alert" class="alert mt-1"></div>
+                </div>
+
+                <!-- Withdraw Card -->
+                <div class="action-card">
+                    <div class="action-card-title" style="color: #f7971e;">💸 Withdraw Money</div>
+                    <p class="action-card-desc">Withdraw funds from your account</p>
+                    <div class="amount-input-row">
+                        <input type="number" id="withdraw-amount" class="form-input" placeholder="Enter amount (₹)"
+                            min="1" aria-label="Withdraw amount" />
+                        <button class="btn btn-warning" id="withdraw-btn" aria-label="Withdraw">
+                            <span class="spinner" aria-hidden="true"></span>
+                            <span class="btn-text">Withdraw</span>
+                        </button>
+                    </div>
+                    <div id="withdraw-alert" class="alert mt-1"></div>
+                </div>
+
+            </div>
+
+            <!-- Transaction History -->
+            <h2 class="section-title">📋 Recent Transactions</h2>
+            <div class="transactions-card">
+                <div id="tx-loading" style="text-align:center;padding:24px;color:var(--text-muted);">
+                    Loading transactions...
+                </div>
+                <ul class="transaction-list" id="transaction-list" style="display:none;"></ul>
+                <div id="tx-empty" class="empty-state hidden">
+                    <span class="empty-state-icon">📭</span>
+                    <p>No transactions yet. Make your first deposit!</p>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        // ============================================================
+        // Utility Functions
+        // ============================================================
+        function formatINR(amount) {
+            return '₹' + parseFloat(amount).toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+            });
+        }
+
+        function formatDate(dateStr) {
+            return new Date(dateStr).toLocaleDateString('en-IN', {
+                day: '2-digit', month: 'short', year: 'numeric',
+                hour: '2-digit', minute: '2-digit',
+            });
+        }
+
+        // Toast notification
+        const toastContainer = document.getElementById('toast-container');
+        function showToast(message, type = 'info', duration = 4000) {
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+            toast.innerHTML = `<span>${icons[type] || '💬'}</span><span>${message}</span>`;
+            toastContainer.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.add('removing');
+                setTimeout(() => toast.remove(), 300);
+            }, duration);
+        }
+
+        // Alert helper
+        function showAlert(id, message, type = 'error') {
+            const el = document.getElementById(id);
+            el.className = `alert alert-${type} show mt-1`;
+            el.innerHTML = (type === 'error' ? '❌ ' : '✅ ') + message;
+        }
+
+        function hideAlert(id) {
+            const el = document.getElementById(id);
+            if (el) el.className = 'alert mt-1';
+        }
+
+        function setLoading(btnId, loading) {
+            const btn = document.getElementById(btnId);
+            if (loading) {
+                btn.classList.add('loading');
+                btn.disabled = true;
+            } else {
+                btn.classList.remove('loading');
+                btn.disabled = false;
+            }
+        }
+
+        // ============================================================
+        // Confetti Animation
+        // ============================================================
+        function launchConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#6c63ff', '#3ecf8e', '#ff6b6b', '#ffd700', '#ff69b4', '#00d2ff'];
+            const pieces = [];
+
+            for (let i = 0; i < 180; i++) {
+                pieces.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * -canvas.height,
+                    w: Math.random() * 12 + 4,
+                    h: Math.random() * 6 + 3,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    speed: Math.random() * 4 + 2,
+                    angle: Math.random() * Math.PI * 2,
+                    spin: (Math.random() - 0.5) * 0.2,
+                    drift: (Math.random() - 0.5) * 2,
+                    opacity: 1,
+                    fade: Math.random() * 0.015 + 0.005,
+                });
+            }
+
+            let frame;
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                let alive = false;
+                pieces.forEach(p => {
+                    if (p.opacity <= 0) return;
+                    alive = true;
+                    p.y += p.speed;
+                    p.x += p.drift;
+                    p.angle += p.spin;
+                    if (p.y > canvas.height * 0.6) p.opacity -= p.fade;
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, p.opacity);
+                    ctx.translate(p.x + p.w / 2, p.y + p.h / 2);
+                    ctx.rotate(p.angle);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                });
+                if (alive) {
+                    frame = requestAnimationFrame(animate);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+
+            cancelAnimationFrame(frame);
+            animate();
+        }
+
+        // ============================================================
+        // Load User Profile
+        // ============================================================
+        async function loadProfile() {
+            try {
+                const res = await fetch('/api/profile', { credentials: 'include' });
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+                const data = await res.json();
+                if (data.success) {
+                    const u = data.user;
+                    const initial = u.username.charAt(0).toUpperCase();
+                    document.getElementById('nav-avatar').textContent = initial;
+                    document.getElementById('nav-username').textContent = u.username;
+                    document.title = `KodBank — ${u.username}'s Dashboard`;
+                }
+            } catch (err) {
+                console.error('Profile load error:', err);
+            }
+        }
+
+        // ============================================================
+        // Check Balance
+        // ============================================================
+        const balanceDisplay = document.getElementById('balance-display');
+        const balanceSub = document.getElementById('balance-sub');
+        const checkBalanceBtn = document.getElementById('check-balance-btn');
+
+        checkBalanceBtn.addEventListener('click', async () => {
+            setLoading('check-balance-btn', true);
+
+            try {
+                const res = await fetch('/api/balance', { credentials: 'include' });
+
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    return;
+                }
+
+                const data = await res.json();
+
+                if (data.success) {
+                    // Animate balance reveal
+                    balanceDisplay.classList.remove('revealed');
+                    void balanceDisplay.offsetWidth; // force reflow
+                    balanceDisplay.textContent = formatINR(data.balance);
+                    balanceDisplay.classList.add('revealed');
+                    balanceSub.textContent = `💼 Account: ${data.username}`;
+
+                    // Launch confetti 🎉
+                    launchConfetti();
+                    showToast(`🎉 Your balance is ${formatINR(data.balance)}`, 'success', 5000);
+                } else {
+                    showToast(data.message, 'error');
+                }
+            } catch (err) {
+                showToast('Could not fetch balance. Please try again.', 'error');
+            } finally {
+                setLoading('check-balance-btn', false);
+            }
+        });
+
+        // ============================================================
+        // Deposit
+        // ============================================================
+        document.getElementById('deposit-btn').addEventListener('click', async () => {
+            hideAlert('deposit-alert');
+            const amount = parseFloat(document.getElementById('deposit-amount').value);
+
+            if (!amount || amount <= 0) {
+                showAlert('deposit-alert', 'Please enter a valid deposit amount.');
+                return;
+            }
+
+            setLoading('deposit-btn', true);
+
+            try {
+                const res = await fetch('/api/deposit', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ amount, description: 'Account Deposit' }),
+                });
+
+                if (res.status === 401) { window.location.href = '/login'; return; }
+
+                const data = await res.json();
+
+                if (data.success) {
+                    showAlert('deposit-alert', data.message, 'success');
+                    document.getElementById('deposit-amount').value = '';
+                    balanceDisplay.classList.remove('revealed');
+                    void balanceDisplay.offsetWidth;
+                    balanceDisplay.textContent = formatINR(data.balance);
+                    balanceDisplay.classList.add('revealed');
+                    balanceSub.textContent = `Updated balance after deposit`;
+                    launchConfetti();
+                    showToast(data.message, 'success');
+                    loadTransactions();
+                } else {
+                    showAlert('deposit-alert', data.message, 'error');
+                }
+            } catch (err) {
+                showAlert('deposit-alert', 'Deposit failed. Try again.', 'error');
+            } finally {
+                setLoading('deposit-btn', false);
+            }
+        });
+
+        // ============================================================
+        // Withdraw
+        // ============================================================
+        document.getElementById('withdraw-btn').addEventListener('click', async () => {
+            hideAlert('withdraw-alert');
+            const amount = parseFloat(document.getElementById('withdraw-amount').value);
+
+            if (!amount || amount <= 0) {
+                showAlert('withdraw-alert', 'Please enter a valid withdrawal amount.');
+                return;
+            }
+
+            setLoading('withdraw-btn', true);
+
+            try {
+                const res = await fetch('/api/withdraw', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ amount, description: 'Account Withdrawal' }),
+                });
+
+                if (res.status === 401) { window.location.href = '/login'; return; }
+
+                const data = await res.json();
+
+                if (data.success) {
+                    showAlert('withdraw-alert', data.message, 'success');
+                    document.getElementById('withdraw-amount').value = '';
+                    balanceDisplay.classList.remove('revealed');
+                    void balanceDisplay.offsetWidth;
+                    balanceDisplay.textContent = formatINR(data.balance);
+                    balanceDisplay.classList.add('revealed');
+                    balanceSub.textContent = `Updated balance after withdrawal`;
+                    showToast(data.message, 'success');
+                    loadTransactions();
+                } else {
+                    showAlert('withdraw-alert', data.message, 'error');
+                }
+            } catch (err) {
+                showAlert('withdraw-alert', 'Withdrawal failed. Try again.', 'error');
+            } finally {
+                setLoading('withdraw-btn', false);
+            }
+        });
+
+        // ============================================================
+        // Load Transactions
+        // ============================================================
+        async function loadTransactions() {
+            const listEl = document.getElementById('transaction-list');
+            const loadingEl = document.getElementById('tx-loading');
+            const emptyEl = document.getElementById('tx-empty');
+
+            loadingEl.style.display = 'block';
+            listEl.style.display = 'none';
+            emptyEl.classList.add('hidden');
+
+            try {
+                const res = await fetch('/api/transactions', { credentials: 'include' });
+                if (res.status === 401) { window.location.href = '/login'; return; }
+
+                const data = await res.json();
+                loadingEl.style.display = 'none';
+
+                if (data.success && data.transactions.length > 0) {
+                    listEl.style.display = 'flex';
+                    listEl.innerHTML = '';
+                    data.transactions.forEach((tx, i) => {
+                        const li = document.createElement('li');
+                        li.className = 'transaction-item';
+                        li.style.animationDelay = `${i * 0.05}s`;
+                        const isDeposit = tx.type === 'deposit';
+                        li.innerHTML = `
+              <div class="tx-icon ${tx.type}">${isDeposit ? '⬆️' : '⬇️'}</div>
+              <div class="tx-details">
+                <div class="tx-type">${tx.description || tx.type}</div>
+                <div class="tx-date">${formatDate(tx.created_at)}</div>
+              </div>
+              <div>
+                <div class="tx-amount ${tx.type}">${isDeposit ? '+' : '-'}${formatINR(tx.amount)}</div>
+                <div class="tx-balance">Bal: ${formatINR(tx.balance_after)}</div>
+              </div>
+            `;
+                        listEl.appendChild(li);
+                    });
+                } else {
+                    emptyEl.classList.remove('hidden');
+                }
+            } catch (err) {
+                loadingEl.textContent = 'Could not load transactions.';
+                loadingEl.style.display = 'block';
+            }
+        }
+
+        // ============================================================
+        // Logout
+        // ============================================================
+        document.getElementById('logout-btn').addEventListener('click', async () => {
+            try {
+                await fetch('/api/logout', {
+                    method: 'POST',
+                    credentials: 'include',
+                });
+            } catch (e) { }
+            window.location.href = '/login';
+        });
+
+        // ============================================================
+        // Init
+        // ============================================================
+        loadProfile();
+        loadTransactions();
+
+        // Adjust confetti canvas on resize
+        window.addEventListener('resize', () => {
+            const canvas = document.getElementById('confetti-canvas');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+    </script>
+</body>
+
+</html>
